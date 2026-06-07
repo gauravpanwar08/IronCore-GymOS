@@ -1,0 +1,28 @@
+# ── Web framework ─────────────────────────────────────────────────────────────
+fastapi==0.136.3
+uvicorn[standard]==0.48.0
+
+# ── Database ──────────────────────────────────────────────────────────────────
+sqlalchemy[asyncio]==2.0.50
+asyncpg==0.31.0
+alembic==1.18.4
+
+# ── Validation / Settings ─────────────────────────────────────────────────────
+pydantic[email]==2.13.4
+pydantic-settings==2.14.1
+
+# ── Authentication ────────────────────────────────────────────────────────────
+# PyJWT replaces python-jose (which has known CVEs and is unmaintained)
+PyJWT[crypto]==2.13.0
+# pwdlib replaces passlib (abandoned since 2020) + bcrypt separately
+pwdlib[bcrypt]==0.3.0
+
+# ── HTTP / Forms ──────────────────────────────────────────────────────────────
+python-multipart==0.0.29
+python-dotenv==1.2.2
+
+# ── Testing ───────────────────────────────────────────────────────────────────
+httpx==0.28.1
+pytest==9.0.3
+pytest-asyncio==1.4.0
+aiosqlite==0.22.1
