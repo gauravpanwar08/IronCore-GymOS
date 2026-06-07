@@ -1,0 +1,99 @@
+version: "3.9"
+
+# ═══════════════════════════════════════════════════════════════
+#  IronCore Gym Management System — Full Stack
+#
+#  Services:
+#    db       PostgreSQL 16
+#    redis    Redis 7
+#    api      FastAPI backend  → :8000
+#    web      React + Nginx    → :80   (proxies /api → api:8000)
+#
+#  Start everything:
+#    docker compose up --build -d
+#
+#  First-time setup (run once after containers are up):
+#    docker compose exec api alembic upgrade head
+#    docker compose exec api python -m scripts.seed
+#
+#  Access:
+#    Frontend   → http://localhost
+#    API docs   → http://localhost/docs
+#    Direct API → http://localhost:8000/docs
+# ═══════════════════════════════════════════════════════════════
+
+services:
+
+  # ── PostgreSQL ─────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     ${POSTGRES_USER:-gym_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gym_pass}
+      POSTGRES_DB:       ${POSTGRES_DB:-gymdb}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gym_user} -d ${POSTGRES_DB:-gymdb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis ──────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # ── FastAPI Backend ────────────────────────────────────────
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-gym_user}:${POSTGRES_PASSWORD:-gym_pass}@db:5432/${POSTGRES_DB:-gymdb}
+      REDIS_URL:    redis://redis:6379/0
+      ALLOWED_ORIGINS: http://localhost,http://localhost:80,http://web
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >
+      sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2"
+    volumes:
+      - ./backend:/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── React Frontend (Nginx) ─────────────────────────────────
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
